@@ -252,11 +252,12 @@ class CameraCanvas(QWidget):
         return self._zoom
 
     def _update_zoom_badge(self):
-        zoomed = self._zoom > 1.0001
+        # 倍率提示属于底部控件的一部分：跟着一起收起、一起回来
+        visible = self._zoom > 1.0001 and self._controls.isVisible()
         self._zoom_badge.setText(f'{self._zoom:.1f}×　双击还原')
-        self._zoom_badge.setVisible(zoomed)
-        if zoomed:
-            self._place_children()
+        self._place_children()
+        self._zoom_badge.setVisible(visible)
+        if visible:
             self._zoom_badge.raise_()
 
     def _sync_cursor(self):
@@ -305,6 +306,7 @@ class CameraCanvas(QWidget):
         if not self._controls.isVisible():
             self._controls.show()
             self.update()
+        self._update_zoom_badge()
 
     def schedule_controls_hide(self):
         if self._controls.isVisible():
@@ -316,6 +318,7 @@ class CameraCanvas(QWidget):
             return
         self._controls.hide()
         self.update()
+        self._update_zoom_badge()
 
     def enterEvent(self, event):
         self.show_controls()

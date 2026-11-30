@@ -404,6 +404,24 @@ class CameraWindowTest(unittest.TestCase):
         self.assertTrue(canvas._controls.isVisible())
         canvas._panning = False
 
+    def test_zoom_badge_hides_with_the_controls(self):
+        canvas = self.window._camera._canvas
+        canvas.set_frame(self._frame())
+        canvas._controls_timer.setInterval(60)
+        self._wheel(canvas, 240, QPointF(canvas.mapToGlobal(canvas.rect().center())))
+        self.assertGreater(canvas.zoom, 1.0)
+        self.assertTrue(canvas._zoom_badge.isVisible())
+        QApplication.sendEvent(canvas, QEvent(QEvent.Leave))
+        QTest.qWait(300)
+        self.assertFalse(canvas._controls.isVisible())
+        self.assertFalse(canvas._zoom_badge.isVisible())
+        QApplication.sendEvent(canvas, QEvent(QEvent.Enter))
+        self.assertTrue(canvas._controls.isVisible())
+        self.assertTrue(canvas._zoom_badge.isVisible())
+        # 还原后角标不再出现
+        canvas.reset_zoom()
+        self.assertFalse(canvas._zoom_badge.isVisible())
+
     def test_quality_menu_matches_home_menu_and_new_page_does_not_remember(self):
         camera = self.window._camera
         self.assertEqual(camera._quality, 1)
