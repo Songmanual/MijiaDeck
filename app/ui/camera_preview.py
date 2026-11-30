@@ -21,6 +21,7 @@ class CameraPreviewPanel(QFrame):
     _failed = Signal(int, object)
     _progress = Signal(int, str)
     _pcm = Signal(int, int, bytes)
+    _opus_packet = Signal(int, bytes)
 
     def __init__(self, service, jobs, device, parent=None):
         super().__init__(parent)
@@ -41,6 +42,7 @@ class CameraPreviewPanel(QFrame):
         self._muted = True
         self._audio_sink = None
         self._audio_io = None
+        self._opus = None
         self._fullscreen = None
         self._compact = False
         self._drag_ready_at = 0
@@ -95,6 +97,7 @@ class CameraPreviewPanel(QFrame):
         self._failed.connect(self._on_failed)
         self._progress.connect(self._on_progress)
         self._pcm.connect(self._on_pcm)
+        self._opus_packet.connect(self._on_opus_packet)
         self._timeout = QTimer(self)
         self._timeout.setSingleShot(True)
         self._timeout.timeout.connect(self._on_timeout)
@@ -155,7 +158,7 @@ class CameraPreviewPanel(QFrame):
         for widget in (self._title, self._room, self._diagnostic_button):
             widget.setVisible(not compact)
         self._sync_power_visibility()
-        hint = not compact and self._device.model == 'chuangmi.camera.029a02'
+        hint = not compact and self._has_ptz
         self._hint_slot.setVisible(hint)
         self._drag_hint.setVisible(hint)
         self._video_layout.setContentsMargins(*(0, 0, 0, 0) if compact else (49, 12, 49, 0))
@@ -172,7 +175,7 @@ class CameraPreviewPanel(QFrame):
             self._canvas.schedule_controls_hide()
 
     def _on_zoom_changed(self, zoom):
-        if self._device.model != 'chuangmi.camera.029a02':
+        if not self._has_ptz:
             return
         # 放大后拖动是平移画面，云台提示要跟着换说法
         self._drag_hint.setText('拖拽画面可平移，双击还原' if zoom > 1 else '拖拽画面可调整摄像头角度')
@@ -344,7 +347,8 @@ class CameraPreviewPanel(QFrame):
                 try:
                     url = session.start(source, quality=self._quality,
                         on_progress=lambda value: self._progress.emit(generation, value) if shiboken6.isValid(self) else None,
-                        on_audio=lambda rate, data: self._pcm.emit(generation, rate, data) if shiboken6.isValid(self) else None)
+                        on_audio=lambda rate, data: self._pcm.emit(generation, rate, data) if shiboken6.isValid(self) else None,
+                        on_opus=lambda packet: self._opus_packet.emit(generation, packet) if shiboken6.isValid(self) else None)
                     if session.cancelled or not shiboken6.isValid(self):
                         session.stop()
                     else:
@@ -521,6 +525,19 @@ class CameraPreviewPanel(QFrame):
             self._audio_sink.stop()
             self._audio_sink.deleteLater()
         self._audio_sink = self._audio_io = None
+        if self._opus is not None:
+            player, self._opus = self._opus, None
+            player.stop()
+            player.deleteLater()
+
+    def _on_opus_packet(self, generation, packet):
+        """Opus 帧交给 Qt 侧解码；第一个包到达时才开始播放，避免空等。"""
+        if generation != self._generation or self._muted or not self._playing:
+            return
+        if self._opus is None:
+            from app.ui.opus_player import OpusAudioPlayer
+            self._opus = OpusAudioPlayer(self)
+        self._opus.feed(packet)
 
     def _drag(self, direction):
         if (self._session and self._playing and self._canvas.drag_enabled

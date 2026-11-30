@@ -150,6 +150,43 @@ class CameraPanelTest(unittest.TestCase):
         panel._canvas.drag_enabled = panel._has_ptz
         panel._drag(1)
         session.command.assert_not_called()
+    def test_opus_packets_start_one_player_and_are_forwarded(self):
+        panel = self.panel
+        panel._playing, panel._muted = True, False
+        created = []
+
+        class FakePlayer:
+            def __init__(self, parent=None):
+                self.packets = []
+                created.append(self)
+
+            def feed(self, packet):
+                self.packets.append(packet)
+
+            def stop(self):
+                pass
+
+            def deleteLater(self):
+                pass
+
+        with patch('app.ui.opus_player.OpusAudioPlayer', FakePlayer):
+            panel._on_opus_packet(panel._generation, b'first')
+            panel._on_opus_packet(panel._generation, b'second')
+        self.assertEqual(len(created), 1)
+        self.assertEqual(created[0].packets, [b'first', b'second'])
+        panel._stop_audio()
+        self.assertIsNone(panel._opus)
+
+    def test_opus_packets_are_ignored_while_muted_or_from_an_old_generation(self):
+        panel = self.panel
+        panel._playing, panel._muted = True, True
+        with patch('app.ui.opus_player.OpusAudioPlayer') as fake:
+            panel._on_opus_packet(panel._generation, b'x')
+            fake.assert_not_called()
+        panel._muted = False
+        with patch('app.ui.opus_player.OpusAudioPlayer') as fake:
+            panel._on_opus_packet(panel._generation - 1, b'x')
+            fake.assert_not_called()
 
     def test_close_while_queued_skips_cloud_and_ignores_late_result(self):
         self.panel.start()
