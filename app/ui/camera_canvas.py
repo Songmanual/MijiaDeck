@@ -409,7 +409,13 @@ class CameraCanvas(QWidget):
         now = time.monotonic()
         if max(abs(delta.x()), abs(delta.y())) < 12 or now - self._last_drag_step < .4:
             return
-        direction = (2 if delta.x() > 0 else 1) if abs(delta.x()) >= abs(delta.y()) else (4 if delta.y() > 0 else 3)
+        # 拖的是画面而不是镜头：往哪边拖，画面内容就往哪边走，镜头朝反方向转。
+        # 实测（小米智能摄像机 4 Pro，逐帧估位移）：操作码 1/2 让画面右/左移，
+        # 3/4 让画面下/上移，即 1=左 2=右 3=上 4=下。
+        if abs(delta.x()) >= abs(delta.y()):
+            direction = 1 if delta.x() > 0 else 2
+        else:
+            direction = 3 if delta.y() > 0 else 4
         self._drag_anchor = point
         self._last_drag_step = now
         self._gesture_sent = True
