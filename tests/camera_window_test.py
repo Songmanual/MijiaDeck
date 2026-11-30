@@ -372,6 +372,38 @@ class CameraWindowTest(unittest.TestCase):
         self.assertGreater(window.width(), before.width())
         self.assertAlmostEqual(canvas.zoom, 1.0, delta=.001)
 
+    def test_bottom_controls_hide_after_the_mouse_leaves(self):
+        canvas = self.window._camera._canvas
+        canvas._controls_timer.setInterval(60)
+        self.assertTrue(canvas._controls.isVisible())
+        QApplication.sendEvent(canvas, QEvent(QEvent.Leave))
+        self.assertTrue(canvas._controls.isVisible())     # 不是立刻消失
+        QTest.qWait(300)
+        self.assertFalse(canvas._controls.isVisible())
+        QApplication.sendEvent(canvas, QEvent(QEvent.Enter))
+        self.assertTrue(canvas._controls.isVisible())
+
+    def test_window_activation_change_drives_the_controls(self):
+        window = self.window
+        canvas = window._camera._canvas
+        canvas._controls_timer.setInterval(60)
+        with patch.object(window, 'isActiveWindow', return_value=False):
+            QApplication.sendEvent(window, QEvent(QEvent.ActivationChange))
+        QTest.qWait(300)
+        self.assertFalse(canvas._controls.isVisible())
+        with patch.object(window, 'isActiveWindow', return_value=True):
+            QApplication.sendEvent(window, QEvent(QEvent.ActivationChange))
+        self.assertTrue(canvas._controls.isVisible())
+
+    def test_controls_stay_visible_while_the_user_is_interacting(self):
+        canvas = self.window._camera._canvas
+        canvas._controls_timer.setInterval(30)
+        canvas._panning = True
+        QApplication.sendEvent(canvas, QEvent(QEvent.Leave))
+        QTest.qWait(200)
+        self.assertTrue(canvas._controls.isVisible())
+        canvas._panning = False
+
     def test_quality_menu_matches_home_menu_and_new_page_does_not_remember(self):
         camera = self.window._camera
         self.assertEqual(camera._quality, 1)

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Aspect-preserving camera canvas with controls painted above decoded video."""
-from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPoint, QPointF, QRect, QRectF, QSize, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QLinearGradient, QPainter
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLayout, QPushButton, QWidget
 import qtawesome as qta
@@ -9,6 +9,8 @@ import time
 # 滚轮一格 120 对应 10%，高精度滚轮的小增量即连续缩放
 WHEEL_ZOOM_STEP = 1200.0
 MAX_ZOOM = 8.0
+# 底部控件在窗口失去鼠标/焦点后保留的毫秒数
+CONTROLS_HIDE_DELAY = 3000
 
 
 class AspectVideoLayout(QLayout):
@@ -132,6 +134,11 @@ class CameraCanvas(QWidget):
         self.mute.clicked.connect(self.mute_clicked)
         self.quality.clicked.connect(self.quality_clicked)
         self.fullscreen.clicked.connect(self.fullscreen_clicked)
+        # 鼠标或窗口焦点离开后，底部三个控件自动收起
+        self._controls_timer = QTimer(self)
+        self._controls_timer.setSingleShot(True)
+        self._controls_timer.setInterval(CONTROLS_HIDE_DELAY)
+        self._controls_timer.timeout.connect(self._hide_controls)
         self.message('正在读取摄像头状态…')
         self.set_controls_enabled(False)
 
@@ -291,6 +298,33 @@ class CameraCanvas(QWidget):
         self.quality.setEnabled(enabled)
         self.fullscreen.setEnabled(True)
 
+    # ---------- 底部控件的自动显隐 ----------
+
+    def show_controls(self):
+        self._controls_timer.stop()
+        if not self._controls.isVisible():
+            self._controls.show()
+            self.update()
+
+    def schedule_controls_hide(self):
+        if self._controls.isVisible():
+            self._controls_timer.start()
+
+    def _hide_controls(self):
+        # 交互进行中时不收起，避免拖到一半控件消失
+        if self._panning or self._press is not None or not self._controls.isVisible():
+            return
+        self._controls.hide()
+        self.update()
+
+    def enterEvent(self, event):
+        self.show_controls()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event):
+        self.schedule_controls_hide()
+        super().leaveEvent(event)
+
     def _place_children(self):
         if self._compact:
             inset, offset, height = 8, 44, 32
@@ -318,10 +352,12 @@ class CameraCanvas(QWidget):
             painter.setRenderHint(QPainter.SmoothPixmapTransform, True)
             painter.drawImage(target, self._image)
         shade = 64 if self._compact else 100
-        gradient = QLinearGradient(0, self.height() - shade, 0, self.height())
-        gradient.setColorAt(0, QColor(0, 0, 0, 0))
-        gradient.setColorAt(1, QColor(0, 0, 0, 155))
-        painter.fillRect(0, max(0, self.height() - shade), self.width(), shade, gradient)
+        if self._controls.isVisible():
+            # 控件收起时连底部压暗一起撤掉，否则会留一条空的黑边
+            gradient = QLinearGradient(0, self.height() - shade, 0, self.height())
+            gradient.setColorAt(0, QColor(0, 0, 0, 0))
+            gradient.setColorAt(1, QColor(0, 0, 0, 155))
+            painter.fillRect(0, max(0, self.height() - shade), self.width(), shade, gradient)
         painter.end()
 
     def mousePressEvent(self, event):

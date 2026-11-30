@@ -7,7 +7,7 @@ import ctypes
 import ctypes.wintypes as wintypes
 import sys
 import time
-from PySide6.QtCore import QPoint, QPointF, QRect, QSize, Qt, QTimer
+from PySide6.QtCore import QEvent, QPoint, QPointF, QRect, QSize, Qt, QTimer
 from PySide6.QtGui import QCursor, QGuiApplication, QIcon
 from PySide6.QtWidgets import (QAbstractButton, QFrame, QHBoxLayout, QPushButton,
                                QVBoxLayout, QWidget)
@@ -399,6 +399,13 @@ class DeviceDetailDialog(OverlayDialog):
             event.accept()
             return
         super().keyPressEvent(event)
+
+    def event(self, event) -> bool:  # noqa: N802
+        # 失去焦点后让底部控件延时收起，重新激活时立刻回来
+        camera = getattr(self, '_camera', None)
+        if event.type() == QEvent.ActivationChange and camera is not None:
+            camera.set_window_active(self.isActiveWindow())
+        return super().event(event)
 
     def _enable_camera_shadow(self):
         """Let DWM draw the external shadow without blurring decoded video."""

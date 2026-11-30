@@ -162,6 +162,13 @@ class CameraPreviewPanel(QFrame):
         if not compact:
             QTimer.singleShot(0, self, self._position_drag_hint)
 
+    def set_window_active(self, active):
+        """窗口获得/失去焦点时同步底部控件的显隐。"""
+        if active:
+            self._canvas.show_controls()
+        else:
+            self._canvas.schedule_controls_hide()
+
     def _on_zoom_changed(self, zoom):
         if self._device.model != 'chuangmi.camera.029a02':
             return
