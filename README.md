@@ -142,7 +142,8 @@ MijiaDeck 是开源免费的第三方米家 Windows 桌面客户端，为希望�
 
 **Experimental remote camera viewing for compatible Xiaomi Mi Home cameras.** The v1.0.1 full distribution includes the relay and a private Java runtime. View a live stream over an Internet relay, drag the picture to pan/tilt compatible cameras, switch quality and use fullscreen. Resizing or minimizing the preview keeps the session alive. The window can also be pinned always-on-top or shrunk into a small picture-in-picture-style floating window that stays above other windows and can be resized freely. This is a third-party implementation, not full feature parity with the official Mi Home app.
 
-- 当前已测试的型号包括 `chuangmi.camera.029a02`，不承诺所有米家摄像头都支持。
+- 当前已验证云台可用的型号包括 `chuangmi.camera.029a02` 与 `xiaomi.camera.091ac1`（小米智能摄像机 4 Pro，四向转动经实机确认）；其他型号的拖动会保持关闭，欢迎反馈实测结果。
+- 摄像头音频目前只支持 G.711（A-law／μ-law）编码；使用 Opus 编码的型号会提示“此设备的音频编码暂不支持”，画面不受影响。
 - 云台没有可靠的“到位”反馈，目前采用单次拖动指令、短暂冷却和后续视频帧解锁。
 - 远程传输基于 [eugeneRover/micam](https://github.com/eugeneRover/micam) 的固定版本。**尚未找到明确的上游分发许可证，相关授权未确认。** 维护者选择随完整版提供编译组件；免费、非商业用途和来源注明不等于获得上游许可，也不会把上游代码自动变为本项目的 GPL 代码。见 [第三方说明](THIRD_PARTY_NOTICES.md)。
 - Git 源码树不包含上游源文件、生成的 JAR 或 Java 运行时；构建脚本从固定源码版本生成组件，完整包保留来源、版本与 Java 的许可文件。
