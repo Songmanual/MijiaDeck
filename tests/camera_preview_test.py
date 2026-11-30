@@ -117,6 +117,40 @@ class CameraPanelTest(unittest.TestCase):
         self.app.processEvents()
         self.factory.stop()
 
+    def _panel_for(self, model):
+        device = SimpleNamespace(online=True, did="camera-ptz", name="云台摄像头",
+                                 room_name="卧室", model=model)
+        panel = CameraPreviewPanel(self.service, self.jobs, device)
+        panel._player = Mock()
+        panel.show()
+        self.app.processEvents()
+        self.addCleanup(panel.deleteLater)
+        self.addCleanup(panel.close)
+        return panel
+
+    def test_verified_ptz_models_drag_and_advertise_the_hint(self):
+        for model in ("chuangmi.camera.029a02", "xiaomi.camera.091ac1"):
+            with self.subTest(model=model):
+                panel = self._panel_for(model)
+                self.assertTrue(panel._has_ptz)
+                self.assertTrue(panel._drag_hint.isVisible())
+                session = SimpleNamespace(command=Mock(return_value=True), stop=Mock())
+                panel._session, panel._playing = session, True
+                # 与 _on_frame 相同的赋值路径：拖动可用性只取决于型号能力
+                panel._canvas.drag_enabled = panel._has_ptz
+                panel._drag(1)
+                session.command.assert_called_once_with("PTZ", 1)
+
+    def test_unverified_ptz_model_sends_no_command_and_shows_no_hint(self):
+        panel = self._panel_for("other.camera.model")
+        self.assertFalse(panel._has_ptz)
+        self.assertFalse(panel._drag_hint.isVisible())
+        session = SimpleNamespace(command=Mock(return_value=True), stop=Mock())
+        panel._session, panel._playing = session, True
+        panel._canvas.drag_enabled = panel._has_ptz
+        panel._drag(1)
+        session.command.assert_not_called()
+
     def test_close_while_queued_skips_cloud_and_ignores_late_result(self):
         self.panel.start()
         function, success, failure = self.jobs.pending.pop()

@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtMultimedia import QMediaPlayer, QVideoSink, QAudioSink, QAudioFormat
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 from app.core.camera_preview import CameraPreviewError, CameraSession, ERRORS
+from app.core.device_controls import camera_supports_ptz
 from app.ui.camera_canvas import AspectVideoLayout, CameraCanvas
 from app.ui.power_button import PowerButton
 from app.ui.si_theme import SiColors
@@ -24,6 +25,7 @@ class CameraPreviewPanel(QFrame):
     def __init__(self, service, jobs, device, parent=None):
         super().__init__(parent)
         self._service, self._jobs, self._device = service, jobs, device
+        self._has_ptz = camera_supports_ptz(device)
         self._diagnostic_since = time.monotonic()
         self._diagnostic = {'attempted': False, 'stage': 'idle', 'timeline': []}
         self._session = None
@@ -72,9 +74,9 @@ class CameraPreviewPanel(QFrame):
         self._layout.addLayout(self._video_layout, 1)
         self._drag_hint = QLabel('拖拽画面可调整摄像头角度', self)
         self._drag_hint.setAlignment(Qt.AlignCenter)
-        self._drag_hint.setVisible(device.model == 'chuangmi.camera.029a02')
+        self._drag_hint.setVisible(self._has_ptz)
         self._hint_slot = QWidget(self)
-        self._hint_slot.setVisible(device.model == 'chuangmi.camera.029a02')
+        self._hint_slot.setVisible(self._has_ptz)
         self._layout.addWidget(self._hint_slot)
         self._canvas.installEventFilter(self)
         self._canvas.retry.connect(self._retry)
@@ -349,7 +351,7 @@ class CameraPreviewPanel(QFrame):
         self._canvas.set_frame(image)
         self._video_layout.set_ratio(image.width(), image.height())
         self._canvas.set_controls_enabled(True)
-        self._canvas.drag_enabled = self._device.model == 'chuangmi.camera.029a02'
+        self._canvas.drag_enabled = self._has_ptz
         # No motor-completion acknowledgement is available. Require both a
         # settling interval and a subsequent decoded frame before another drag.
         if self._canvas.drag_busy and time.monotonic() >= self._drag_ready_at:

@@ -13,7 +13,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QWidget, QPushButton
 from app.core import tray_store
 from app.core.device_controls import (device_title, device_subtitle, has_device_details,
-    light_controls, prepare_device_cards)
+    light_controls, prepare_device_cards, camera_supports_ptz)
 from app.core.models import DeviceInfo, PropInfo
 from app.core.service import ServiceError
 from app.ui.device_card import DeviceCard
@@ -463,6 +463,23 @@ class DeviceControlsTest(unittest.TestCase):
         self.assertFalse(hasattr(self.service, '_api'))
         with self.assertRaises(ServiceError):
             self.service.set_power_state('real-device', True)
+
+
+class CameraPtzCapabilityTest(unittest.TestCase):
+    """只有拿到实机证据的型号才开放拖动云台。"""
+
+    def test_verified_models_support_ptz(self):
+        for model in ('chuangmi.camera.029a02', 'xiaomi.camera.091ac1'):
+            with self.subTest(model=model):
+                self.assertTrue(camera_supports_ptz(SimpleNamespace(model=model)))
+
+    def test_other_models_never_advertise_ptz(self):
+        for model in ('other.camera.model', 'xiaomi.camera.other', '', None):
+            with self.subTest(model=model):
+                self.assertFalse(camera_supports_ptz(SimpleNamespace(model=model)))
+
+    def test_missing_model_attribute_is_not_supported(self):
+        self.assertFalse(camera_supports_ptz(SimpleNamespace()))
 
 
 if __name__ == '__main__':
