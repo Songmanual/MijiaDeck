@@ -77,6 +77,7 @@ MijiaDeck 是开源免费的第三方米家 Windows 桌面客户端，为希望�
 - **小爱同学文字指令**：不方便开口时，也能输入“打开客厅灯”等指令，让所选小爱音箱执行；主窗口与托盘共享音箱选择。
 - **托盘切换音箱与播放控制**：在下拉菜单选择要控制的房间音箱，调整音量、播放、暂停、上一首或下一首，不必打开主窗口。这是切换受控小爱音箱，不是切换电脑本身的音频输出。
 - **远程摄像头预览（实验性）**：在电脑上查看兼容米家摄像头的实时画面，拖动画面调整云台角度；支持画质切换、静音和全屏。v1.0.1 完整版随包提供传输组件和独立 Java 运行时，适配与来源说明见下文。
+- **摄像头浮窗与置顶**：预览窗口可一键置顶，始终浮在其他窗口之上；也可收成只显示画面和底部控件的小浮窗，一边做事一边看着画面。浮窗可拖动边框自由缩放，鼠标滚轮能以指针位置为中心放大／缩小画面本身（窗口大小不变），放大后拖动即可平移、双击还原；鼠标移到顶部会浮出还原、置顶和关闭按钮，按 Esc 退出浮窗。
 - **适应日常使用的界面**：浅色、深色、跟随系统；四种主题色和自定义 HEX 色值；支持高 DPI 和界面缩放调整。
 - **清晰的状态反馈**：底栏显示当前版本；刷新设备时暂时切换为获取状态；支持退出登录。
 
@@ -136,8 +137,10 @@ MijiaDeck 是开源免费的第三方米家 Windows 桌面客户端，为希望�
 - **独立预览窗口**：支持画质切换、静音和全屏；默认优先流畅画质。
 - **减少重复加载**：调整窗口大小、最小化后还原保持当前连接；关闭预览窗口后释放视频连接。
 - **连接条件**：摄像头需在线，当前网络允许相应的远程传输；首次授权和中继连接可能需要等待。
+- **置顶与浮窗**：标题栏的图钉按钮让预览窗口始终浮在其他窗口之上，浮窗按钮把它收成只显示画面的小窗；浮窗可拖动边框缩放，鼠标移到顶部浮出还原、置顶、关闭，按 Esc 退出浮窗。
+- **滚轮缩放画面**：在画面上滚动滚轮即可无级放大／缩小画面本身，窗口尺寸保持不变；缩放始终以鼠标指针位置为中心，指针下的画面点不会跑偏。放大后按住左键拖动平移，双击还原；按住 Ctrl 滚动则改为缩放整个窗口尺寸。
 
-**Experimental remote camera viewing for compatible Xiaomi Mi Home cameras.** The v1.0.1 full distribution includes the relay and a private Java runtime. View a live stream over an Internet relay, drag the picture to pan/tilt compatible cameras, switch quality and use fullscreen. Resizing or minimizing the preview keeps the session alive. This is a third-party implementation, not full feature parity with the official Mi Home app.
+**Experimental remote camera viewing for compatible Xiaomi Mi Home cameras.** The v1.0.1 full distribution includes the relay and a private Java runtime. View a live stream over an Internet relay, drag the picture to pan/tilt compatible cameras, switch quality and use fullscreen. Resizing or minimizing the preview keeps the session alive. The window can also be pinned always-on-top or shrunk into a small picture-in-picture-style floating window that stays above other windows and can be resized freely. This is a third-party implementation, not full feature parity with the official Mi Home app.
 
 - 当前已测试的型号包括 `chuangmi.camera.029a02`，不承诺所有米家摄像头都支持。
 - 云台没有可靠的“到位”反馈，目前采用单次拖动指令、短暂冷却和后续视频帧解锁。
