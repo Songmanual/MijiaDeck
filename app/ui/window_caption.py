@@ -3,10 +3,11 @@
 
 https://github.com/XAVIER0229/GearPower/blob/main/ui.xaml
 """
-from PySide6.QtCore import QEvent, Qt
+from PySide6.QtCore import QEvent, QSize, Qt
 from PySide6.QtGui import QColor, QPainter, QPen, QIcon, QFont
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QLabel
 from app.ui.si_theme import SiColors, is_dark
+import qtawesome as qta
 
 CAPTION_HEIGHT = 34
 BRAND_CAPTION_HEIGHT = 48
@@ -47,6 +48,39 @@ class CaptionButton(QPushButton):
         painter.end()
 
 
+class CaptionActionButton(QPushButton):
+    """图标型标题栏动作按钮（置顶 / 浮窗），与手绘的窗口按钮同高同宽。"""
+
+    def __init__(self, icon_name, parent, tooltip=''):
+        super().__init__(parent)
+        self._icon_name = icon_name
+        self._ink, self._hover, self._active = '#53657A', '#E9EFF6', '#17202B'
+        self.setFixedSize(CAPTION_BUTTON_WIDTH, parent.height())
+        self.setCursor(Qt.ArrowCursor)
+        self.setIconSize(QSize(16, 16))
+        self.setFlat(True)
+        self.setAutoDefault(False)
+        self.setToolTip(tooltip)
+        self.setAccessibleName(tooltip)
+        self._apply()
+
+    def set_icon_name(self, name):
+        if name != self._icon_name:
+            self._icon_name = name
+            self._apply()
+
+    def set_colors(self, ink, hover, active):
+        self._ink, self._hover, self._active = ink, hover, active
+        self._apply()
+
+    def _apply(self):
+        self.setIcon(qta.icon(self._icon_name, color=self._ink))
+        self.setStyleSheet(
+            "QPushButton { background: transparent; border: none; }"
+            f"QPushButton:hover {{ background: {self._hover}; }}"
+            f"QPushButton:pressed {{ background: {self._active}; }}")
+
+
 class WindowCaption(QFrame):
     def __init__(self, window, show_tooltips=True, brand=False):
         super().__init__(window)
@@ -54,7 +88,9 @@ class WindowCaption(QFrame):
         self._show_tooltips = show_tooltips
         self.setObjectName('titleBar')
         self.setFixedHeight(BRAND_CAPTION_HEIGHT if brand else CAPTION_HEIGHT)
+        self._actions = []
         layout = QHBoxLayout(self)
+        self._layout = layout
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
         self._brand_name = None
@@ -93,6 +129,16 @@ class WindowCaption(QFrame):
         button.clicked.connect(action)
         return button
 
+    def add_action(self, icon_name, tooltip, slot):
+        """在最小化按钮左侧插入一个图标动作按钮（打开置顶 / 浮窗等）。"""
+        button = CaptionActionButton(icon_name, self, tooltip)
+        if not self._show_tooltips:
+            button.setToolTip('')
+        button.clicked.connect(slot)
+        self._layout.insertWidget(self._layout.indexOf(self.minimize_button), button)
+        self._actions.append(button)
+        return button
+
     def retheme(self):
         if is_dark():
             ink, hover, pressed, active = '#A9B8CC', '#16202C', '#1B2837', '#E9F0F8'
@@ -104,6 +150,8 @@ class WindowCaption(QFrame):
         for button in (self.minimize_button, self.maximize_button, self.close_button):
             button._colors = (ink, hover, pressed, active)
             button.update()
+        for button in self._actions:
+            button.set_colors(ink, hover, active)
 
     def toggle_maximized(self):
         self._window.showNormal() if self._window.isMaximized() else self._window.showMaximized()

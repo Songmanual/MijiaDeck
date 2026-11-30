@@ -1931,6 +1931,9 @@ class MainWindow(QMainWindow):
             self._camera_windows = {}
         current = self._camera_windows.get(device.did)
         if current is not None and shiboken6.isValid(current):
+            if getattr(current, '_pip', False):
+                # 从托盘或卡片再次打开时回到标准窗口，而不是只跳到那个小浮窗
+                current.set_pip(False)
             if current.isMinimized():
                 current.showNormal()
             current.show()

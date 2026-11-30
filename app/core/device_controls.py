@@ -49,6 +49,19 @@ def is_camera(device):
     return bool(device_kinds(device) & {'camera', 'ip-camera'})
 
 
+# 已在实机上确认可用的 CS2 云台型号。中继发出的是通用 CS2 控制指令，
+# 但未验证的型号是否响应无法预判，所以只在有证据的型号上开放拖动。
+CS2_PTZ_MODELS = frozenset({
+    'chuangmi.camera.029a02',
+    'xiaomi.camera.091ac1',
+})
+
+
+def camera_supports_ptz(device):
+    """拖动画面可控制云台的型号；未列入的型号不显示提示也不发指令。"""
+    return getattr(device, 'model', '') in CS2_PTZ_MODELS
+
+
 def supports_card_power(device):
     """Real appliance power, not router LEDs or sensor enable flags."""
     if device.switch_channels:

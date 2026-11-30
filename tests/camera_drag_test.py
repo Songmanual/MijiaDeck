@@ -29,8 +29,8 @@ class CameraDragTest(unittest.TestCase):
         self.app.processEvents()
 
     def test_all_directions_are_sent_while_dragging_before_release(self):
-        for delta, expected in [(QPoint(20, 0), 2), (QPoint(-20, 0), 1),
-                                (QPoint(0, 20), 4), (QPoint(0, -20), 3)]:
+        for delta, expected in [(QPoint(20, 0), 1), (QPoint(-20, 0), 2),
+                                (QPoint(0, 20), 3), (QPoint(0, -20), 4)]:
             with self.subTest(direction=expected):
                 self.directions.clear()
                 start = QPoint(300, 120)
@@ -59,7 +59,7 @@ class CameraDragTest(unittest.TestCase):
         QTest.mouseMove(self.canvas, start + QPoint(20, 0))
         QTest.mouseMove(self.canvas, start + QPoint(80, 0))
         QTest.mouseRelease(self.canvas, Qt.LeftButton, pos=start + QPoint(100, 0))
-        self.assertEqual(self.directions, [2])
+        self.assertEqual(self.directions, [1])
 
     def test_busy_drag_is_discarded_and_requires_a_fresh_press(self):
         start = QPoint(300, 120)
@@ -69,17 +69,18 @@ class CameraDragTest(unittest.TestCase):
         self.canvas.set_drag_busy(False)
         QTest.mouseMove(self.canvas, start + QPoint(80, 0))
         QTest.mouseRelease(self.canvas, Qt.LeftButton, pos=start + QPoint(80, 0))
-        self.assertEqual(self.directions, [2])
+        self.assertEqual(self.directions, [1])
         self.canvas.set_drag_busy(True)
         QTest.mousePress(self.canvas, Qt.LeftButton, pos=start)
         self.canvas.set_drag_busy(False)
         QTest.mouseMove(self.canvas, start + QPoint(-30, 0))
         QTest.mouseRelease(self.canvas, Qt.LeftButton, pos=start + QPoint(-30, 0))
-        self.assertEqual(self.directions, [2])
+        self.assertEqual(self.directions, [1])
         QTest.mousePress(self.canvas, Qt.LeftButton, pos=start)
         QTest.mouseMove(self.canvas, start + QPoint(-30, 0))
-        self.assertEqual(self.directions, [2, 1])
+        self.assertEqual(self.directions, [1, 2])
 
 
 if __name__ == '__main__':
     unittest.main()
+

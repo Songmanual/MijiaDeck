@@ -8,6 +8,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtMultimedia import QMediaPlayer, QVideoSink, QAudioSink, QAudioFormat
 from PySide6.QtWidgets import QApplication, QDialog, QFrame, QHBoxLayout, QLabel, QMenu, QPushButton, QVBoxLayout, QWidget
 from app.core.camera_preview import CameraPreviewError, CameraSession, ERRORS
+from app.core.device_controls import camera_supports_ptz
 from app.ui.camera_canvas import AspectVideoLayout, CameraCanvas
 from app.ui.power_button import PowerButton
 from app.ui.si_theme import SiColors
@@ -20,10 +21,12 @@ class CameraPreviewPanel(QFrame):
     _failed = Signal(int, object)
     _progress = Signal(int, str)
     _pcm = Signal(int, int, bytes)
+    _opus_packet = Signal(int, bytes)
 
     def __init__(self, service, jobs, device, parent=None):
         super().__init__(parent)
         self._service, self._jobs, self._device = service, jobs, device
+        self._has_ptz = camera_supports_ptz(device)
         self._diagnostic_since = time.monotonic()
         self._diagnostic = {'attempted': False, 'stage': 'idle', 'timeline': []}
         self._session = None
@@ -39,7 +42,9 @@ class CameraPreviewPanel(QFrame):
         self._muted = True
         self._audio_sink = None
         self._audio_io = None
+        self._opus = None
         self._fullscreen = None
+        self._compact = False
         self._drag_ready_at = 0
         self._url = ''
         self._switching_quality = False
@@ -72,12 +77,13 @@ class CameraPreviewPanel(QFrame):
         self._layout.addLayout(self._video_layout, 1)
         self._drag_hint = QLabel('拖拽画面可调整摄像头角度', self)
         self._drag_hint.setAlignment(Qt.AlignCenter)
-        self._drag_hint.setVisible(device.model == 'chuangmi.camera.029a02')
+        self._drag_hint.setVisible(self._has_ptz)
         self._hint_slot = QWidget(self)
-        self._hint_slot.setVisible(device.model == 'chuangmi.camera.029a02')
+        self._hint_slot.setVisible(self._has_ptz)
         self._layout.addWidget(self._hint_slot)
         self._canvas.installEventFilter(self)
         self._canvas.retry.connect(self._retry)
+        self._canvas.zoom_changed.connect(self._on_zoom_changed)
         self._canvas.mute_clicked.connect(self._toggle_mute)
         self._canvas.quality_clicked.connect(self._show_quality)
         self._canvas.fullscreen_clicked.connect(self._toggle_fullscreen)
@@ -91,6 +97,7 @@ class CameraPreviewPanel(QFrame):
         self._failed.connect(self._on_failed)
         self._progress.connect(self._on_progress)
         self._pcm.connect(self._on_pcm)
+        self._opus_packet.connect(self._on_opus_packet)
         self._timeout = QTimer(self)
         self._timeout.setSingleShot(True)
         self._timeout.timeout.connect(self._on_timeout)
@@ -133,8 +140,50 @@ class CameraPreviewPanel(QFrame):
         self._diagnostic_button.setStyleSheet(f'QPushButton {{ background: {SiColors.SURFACE}; '
             f'color: {SiColors.TEXT_SECONDARY}; border: none; border-radius: 8px; padding: 7px 12px; }}')
 
+    @property
+    def video_ratio(self):
+        return self._video_layout.ratio
+
+    def _sync_power_visibility(self):
+        # 浮窗模式只留画面，开关按钮与名字、诊断入口一起收起
+        self._power.setVisible(self._power_state is not None and not self._compact)
+
+    def set_compact(self, compact):
+        """浮窗模式：收起页头与拖拽提示，画面铺满整个窗口。"""
+        compact = bool(compact)
+        if self._compact == compact:
+            return
+        self._compact = compact
+        self._layout.setSpacing(0 if compact else 16)
+        for widget in (self._title, self._room, self._diagnostic_button):
+            widget.setVisible(not compact)
+        self._sync_power_visibility()
+        hint = not compact and self._has_ptz
+        self._hint_slot.setVisible(hint)
+        self._drag_hint.setVisible(hint)
+        self._video_layout.setContentsMargins(*(0, 0, 0, 0) if compact else (49, 12, 49, 0))
+        self._video_layout.set_minimum_size(*(220, 124) if compact else (338, 147))
+        self._canvas.set_compact(compact)
+        if not compact:
+            QTimer.singleShot(0, self, self._position_drag_hint)
+
+    def set_window_active(self, active):
+        """窗口获得/失去焦点时同步底部控件的显隐。"""
+        if active:
+            self._canvas.show_controls()
+        else:
+            self._canvas.schedule_controls_hide()
+
+    def _on_zoom_changed(self, zoom):
+        if not self._has_ptz:
+            return
+        # 放大后拖动是平移画面，云台提示要跟着换说法
+        self._drag_hint.setText('拖拽画面可平移，双击还原' if zoom > 1 else '拖拽画面可调整摄像头角度')
+        self._hint_slot.setFixedHeight(self._drag_hint.sizeHint().height())
+        QTimer.singleShot(0, self, self._position_drag_hint)
+
     def _position_drag_hint(self):
-        if self._fullscreen is not None or not self._drag_hint.isVisible():
+        if self._compact or self._fullscreen is not None or not self._drag_hint.isVisible():
             return
         video_bottom = self._canvas.geometry().bottom() + 1
         window_bottom = self.mapFrom(self.window(), QPoint(0, self.window().height() - 1)).y()
@@ -143,10 +192,36 @@ class CameraPreviewPanel(QFrame):
                                     self.width(), height)
         self._drag_hint.raise_()
 
+    def _forward_wheel(self, event):
+        """滚轮缩放画面本身；按住 Ctrl 才缩放整个窗口（全屏时不生效）。"""
+        delta = event.angleDelta().y()
+        if not delta:
+            return False
+        window = self.window()
+        if event.modifiers() & Qt.ControlModifier:
+            handler = getattr(window, 'zoom_by_wheel', None)
+            if handler is not None and handler(delta, event.globalPosition()):
+                event.accept()
+                return True
+            return False
+        handler = getattr(window, 'zoom_video', None)
+        if handler is not None and handler(delta, event.globalPosition()):
+            event.accept()
+            return True
+        return False
+
     def eventFilter(self, watched, event):
         if watched is self._canvas and event.type() in (QEvent.Resize, QEvent.Move):
             QTimer.singleShot(0, self, self._position_drag_hint)
+        elif watched is self._canvas and event.type() == QEvent.Wheel:
+            if self._forward_wheel(event):
+                return True
         return super().eventFilter(watched, event)
+
+    def wheelEvent(self, event):
+        if self._forward_wheel(event):
+            return
+        super().wheelEvent(event)
 
     def resizeEvent(self, event):
         super().resizeEvent(event)
@@ -188,17 +263,17 @@ class CameraPreviewPanel(QFrame):
         # A camera may expose video without a readable/writable MIoT power
         # property. Unknown power must not prevent independent video auth.
         if self._power_state is None:
-            self._power.hide()
+            self._sync_power_visibility()
             if self.isVisible() and not self._attempted and self._session is None:
                 self.start()
 
     def _apply_power(self, state):
         self._diagnostic['power_readable'] = True
-        self._power.show()
         previous = self._power_state
         self._power_state = state
         self._power.set_state(state)
         self._power.setToolTip('让摄像头休眠' if state else '唤醒摄像头')
+        self._sync_power_visibility()
         if not state:
             self.stop()
             self._attempted = False
@@ -272,7 +347,8 @@ class CameraPreviewPanel(QFrame):
                 try:
                     url = session.start(source, quality=self._quality,
                         on_progress=lambda value: self._progress.emit(generation, value) if shiboken6.isValid(self) else None,
-                        on_audio=lambda rate, data: self._pcm.emit(generation, rate, data) if shiboken6.isValid(self) else None)
+                        on_audio=lambda rate, data: self._pcm.emit(generation, rate, data) if shiboken6.isValid(self) else None,
+                        on_opus=lambda packet: self._opus_packet.emit(generation, packet) if shiboken6.isValid(self) else None)
                     if session.cancelled or not shiboken6.isValid(self):
                         session.stop()
                     else:
@@ -349,7 +425,7 @@ class CameraPreviewPanel(QFrame):
         self._canvas.set_frame(image)
         self._video_layout.set_ratio(image.width(), image.height())
         self._canvas.set_controls_enabled(True)
-        self._canvas.drag_enabled = self._device.model == 'chuangmi.camera.029a02'
+        self._canvas.drag_enabled = self._has_ptz
         # No motor-completion acknowledgement is available. Require both a
         # settling interval and a subsequent decoded frame before another drag.
         if self._canvas.drag_busy and time.monotonic() >= self._drag_ready_at:
@@ -449,6 +525,19 @@ class CameraPreviewPanel(QFrame):
             self._audio_sink.stop()
             self._audio_sink.deleteLater()
         self._audio_sink = self._audio_io = None
+        if self._opus is not None:
+            player, self._opus = self._opus, None
+            player.stop()
+            player.deleteLater()
+
+    def _on_opus_packet(self, generation, packet):
+        """Opus 帧交给 Qt 侧解码；第一个包到达时才开始播放，避免空等。"""
+        if generation != self._generation or self._muted or not self._playing:
+            return
+        if self._opus is None:
+            from app.ui.opus_player import OpusAudioPlayer
+            self._opus = OpusAudioPlayer(self)
+        self._opus.feed(packet)
 
     def _drag(self, direction):
         if (self._session and self._playing and self._canvas.drag_enabled
@@ -464,6 +553,8 @@ class CameraPreviewPanel(QFrame):
         window = QDialog(self.window(), Qt.Window | Qt.FramelessWindowHint)
         window.setWindowModality(Qt.WindowModal)
         window.setStyleSheet('background: black;')
+        # 全屏窗口同样支持滚轮缩放画面，命中逻辑复用面板的实现
+        window.zoom_video = self.window().zoom_video if hasattr(self.window(), 'zoom_video') else None
         layout = QVBoxLayout(window)
         layout.setContentsMargins(0, 0, 0, 0)
         self._video_layout.removeWidget(self._canvas)
@@ -508,6 +599,10 @@ class CameraPreviewPanel(QFrame):
             self._refresh_power()
 
     def hideEvent(self, event):
+        if getattr(self.window(), '_switching_mode', False):
+            # 切换置顶/浮窗会重建原生窗口，这一轮隐藏不代表用户关掉了预览
+            super().hideEvent(event)
+            return
         if self.window().isMinimized():
             # Minimizing is still an active viewing session. Keep the relay,
             # decoder and any pending authorization alive for instant restore.
