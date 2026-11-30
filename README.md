@@ -135,6 +135,7 @@ MijiaDeck 是开源免费的第三方米家 Windows 桌面客户端，为希望�
 - **实时查看与云台控制**：在视频区域按住鼠标拖动，调整兼容云台摄像头的上下、左右角度。
 - **独立预览窗口**：支持画质切换、静音和全屏；默认优先流畅画质。
 - **减少重复加载**：调整窗口大小、最小化后还原保持当前连接；关闭预览窗口后释放视频连接。
+- **声音**：支持 G.711 与 Opus 两种音频编码；Opus 帧由桌面端经 Ogg 封装后用随包的 FFmpeg 解码，中继不需要引入第三方 Java 解码库。
 - **连接条件**：摄像头需在线，当前网络允许相应的远程传输；首次授权和中继连接可能需要等待。
 
 **Experimental remote camera viewing for compatible Xiaomi Mi Home cameras.** The v1.0.1 full distribution includes the relay and a private Java runtime. View a live stream over an Internet relay, drag the picture to pan/tilt compatible cameras, switch quality and use fullscreen. Resizing or minimizing the preview keeps the session alive. This is a third-party implementation, not full feature parity with the official Mi Home app.

@@ -77,10 +77,10 @@ class CameraSession:
     def cancelled(self):
         return self._cancelled.is_set()
 
-    def start(self, source, on_progress=lambda _: None, *, quality=1, on_audio=None) -> str:
+    def start(self, source, on_progress=lambda _: None, *, quality=1, on_audio=None, on_opus=None) -> str:
         """Run on a dedicated worker, so relay negotiation cannot block cloud controls."""
         try:
-            return self._start(source, on_progress, quality, on_audio)
+            return self._start(source, on_progress, quality, on_audio, on_opus)
         except CameraPreviewError:
             self.stop()
             raise
@@ -88,7 +88,7 @@ class CameraSession:
             self.stop()
             raise CameraPreviewError("远程视频连接启动失败，请稍后重试。", code='CONFIG') from None
 
-    def _start(self, source, on_progress, quality, on_audio):
+    def _start(self, source, on_progress, quality, on_audio, on_opus):
         java = resource_path("tools/camera_relay/runtime/bin/java.exe")
         jar = resource_path("tools/camera_relay/camera-relay.jar")
         if not java.exists() or not jar.exists():
@@ -116,6 +116,14 @@ class CameraSession:
             try:
                 for raw in process.stdout:
                     message = raw.strip()
+                    if message.startswith("AUDIO_OPUS ") and on_opus and not self.cancelled:
+                        try:
+                            packet = base64.b64decode(message[11:], validate=True)
+                        except ValueError:
+                            packet = b''
+                        if packet:
+                            on_opus(packet)
+                        continue
                     if message.startswith("AUDIO 8000 ") and on_audio and not self.cancelled:
                         try:
                             pcm = base64.b64decode(message[11:], validate=True)

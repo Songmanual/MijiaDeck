@@ -145,6 +145,11 @@ public final class CameraRelay {
                 } else if (packet != null && audio && (packet.codecId() == 1027 || packet.codecId() == 1026)) {
                     report("AUDIO 8000 " + Base64.getEncoder().encodeToString(pcm(packet)));
                 } else if (packet != null && audio && packet.codecId() == 1032) {
+                    // Opus: the JVM ships no decoder, so hand the packet to the
+                    // desktop player, which decodes it through its own FFmpeg.
+                    report("AUDIO_OPUS " + Base64.getEncoder().encodeToString(packet.payload()));
+                } else if (packet != null && audio && packet.codecId() != 1026 && packet.codecId() != 1027
+                        && packet.codecId() != 1032 && !packet.isVideo()) {
                     report("NOTICE AUDIO_UNSUPPORTED");
                     audio = false;
                 } else if (System.nanoTime() - lastFrame > Duration.ofSeconds(20).toNanos()) {
